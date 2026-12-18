@@ -2,11 +2,18 @@
 
 A simple chat app with rooms, live messages, an online-users list, and typing indicators — built to show real-time communication using WebSockets (Socket.io), as a change of pace from the .NET/Angular/SQL Server stack used in the other projects.
 
-## Why this stack
+## Why MERN instead of Angular/.NET/SQL Server here
+
+Every other project in this portfolio uses .NET Core + Angular + SQL Server, matching the day-to-day stack at work. This one is deliberately different, for two reasons:
+
+1. **To show range.** A resume full of only one stack reads as "only knows one stack." One MERN project alongside the .NET/Angular projects shows the ability to pick up and work in a second, very common stack (a lot of startups and smaller companies run Node/React), without diluting the main .NET/Angular story everywhere else.
+2. **Node is a genuinely good fit for this specific problem.** Real-time, many-small-messages, two-way communication is exactly what Node's event loop and Socket.io were built for, and it's a very common real-world pairing (chat apps, live notifications, collaborative tools). SignalR would have been the equivalent choice to stay inside .NET — but picking Node here, instead of just defaulting to it everywhere, is what makes this one project actually demonstrate something extra rather than just being "the same stack, a sixth time."
+
+With that decision made, the rest of the stack followed naturally:
 
 - **Node + Express + Socket.io** — Socket.io is the most common way to add real-time, two-way communication (chat, notifications, live dashboards) to a Node app. It handles reconnects, rooms, and fallback transports so we don't have to.
-- **MongoDB (via Mongoose)** — chat messages are simple, flat documents (room, sender, text, time) with no need for joins or strict relations, which is exactly what MongoDB is good at.
-- **React (Vite)** — a small, focused chat UI. Paired with Node here to show MERN range alongside the Angular/.NET projects.
+- **MongoDB (via Mongoose)** — chat messages are simple, flat documents (room, sender, text, time) with no need for joins or strict relations, which is exactly what MongoDB is good at. This is also a more natural fit than SQL Server for a Node app, where MongoDB's drivers and ecosystem are the default choice.
+- **React (Vite)** — a small, focused chat UI, to go with the Node/Express backend and complete the "MERN" (MongoDB, Express, React, Node) picture, rather than mixing in Angular here.
 
 ## How the chat works
 
