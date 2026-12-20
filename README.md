@@ -66,21 +66,60 @@ Open the frontend URL in two different browser windows, join the same room with 
 
 Early on, the backend's own Jest tests hung instead of failing cleanly. The cause: in the test teardown, we were closing the plain `http.Server` directly. Socket.io keeps its own WebSocket connections open on top of that server, and closing the raw HTTP server first left those connections dangling, so Node never fully shut down and the next test file's setup would hang waiting for free ports. The fix was to call `io.close()` (Socket.io's own shutdown, which also closes the underlying HTTP server) instead of closing the HTTP server separately.
 
-## Known issue: backend test suite currently hangs
+## Fixed: backend Jest tests hanging with MongoDB driver 7.6+
 
-While finishing this project, we ran into a second, deeper problem: the backend's Jest tests hang for about 30 seconds per test file and then fail, even though **the app itself works correctly** (verified manually with a live Socket.io client script and a full two-browser Playwright run — rooms, join/leave, typing, and message delivery all work as expected).
-
-Tracing it down: `mongoose.connect()` (and the raw MongoDB driver underneath it) connects to the test database (`mongodb-memory-server`) in under 20ms when run as a plain Node script, but hangs every single time when run inside Jest, on this machine. Turning on `directConnection: true` while debugging converts the silent hang into a fast, specific error from MongoDB itself:
+Earlier, the backend's Jest tests hung for ~30 seconds per test file and failed with:
 
 ```
 MongoServerError: Missing required sub-document 'driver' in the client metadata document
 ```
 
-In other words: something about running inside Jest causes the MongoDB driver's own connection handshake to go out incomplete, and the (very new) MongoDB server version used by `mongodb-memory-server` strictly rejects it. This looks like a compatibility edge case between Jest, the `mongodb` driver version, and the specific MongoDB server version downloaded for testing — not a bug in this project's own code. It's left unresolved for now; the next thing to try would be pinning `mongodb-memory-server` to an older, more common MongoDB version, or running tests against a real local MongoDB instead of the in-memory one.
+The cause wasn't the app code or `mongodb-memory-server` — it was a known compatibility issue between **Jest** (CommonJS mode) and **MongoDB Node.js driver 7.6.0+** (pulled in by Mongoose 9). Starting in 7.6.0, the driver dynamically imports Node's `os` module (`await import('os')`) while building client handshake metadata. Without VM module support enabled, Jest rejects that dynamic import, leaving the `driver` metadata missing so MongoDB rejects the handshake.
+
+**Fix:** `npm test` now runs Jest with Node's `--experimental-vm-modules` flag (`node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand`), keeping all packages on their standard latest versions with no downgrades needed. All 9 tests across both suites now pass in ~10 seconds.
+
+## Tools, packages & software
+
+**Software & runtime**
+
+| Item | Version | Why it's used |
+|---|---|---|
+| Node.js / npm | Local dev | Runs the Express/Socket.io server and React Vite dev server |
+| MongoDB (real or embedded) | Optional (`MONGO_URI`) | Stores rooms and chat messages as simple documents; falls back to an embedded `mongod` if unset |
+
+**Backend packages (`backend/`)**
+
+| Package | Version | Why it's used |
+|---|---|---|
+| `express` | `^5.3.0` | Serves the REST endpoints for listing rooms and loading message history |
+| `socket.io` | `^4.8.4` | Handles real-time WebSocket connections, rooms, typing indicators, and disconnects |
+| `mongoose` | `^9.13.6` | Defines `Room` and `Message` schemas and reads/writes MongoDB |
+| `cors` | `^2.8.6` | Allows the React frontend origin to call the Express API from the browser |
+| `dotenv` | `^18.0.10` | Loads `MONGO_URI` and port settings from `.env` without hardcoding them |
+
+**Backend dev & testing packages (`backend/`)**
+
+| Package | Version | Why it's used |
+|---|---|---|
+| `jest` | `^30.5.2` | Runs REST and Socket.io test suites (with `--experimental-vm-modules` for MongoDB driver 7.6+ compatibility) |
+| `mongodb-memory-server` | `^12.0.0` | Downloads and runs a real ephemeral `mongod` binary so local dev and tests need no MongoDB install |
+| `supertest` | `^7.3.2` | Sends HTTP requests to the Express app inside Jest tests |
+| `socket.io-client` | `^4.8.4` | Connects real test clients to verify join, send, typing, and disconnect events |
+| `nodemon` | `^3.1.14` | Automatically restarts the backend server when files change during development |
+
+**Frontend packages (`frontend/`)**
+
+| Package | Version | Why it's used |
+|---|---|---|
+| `react`, `react-dom` | `^19.3.1` | Builds the chat room UI, message list, and online-users sidebar |
+| `socket.io-client` | `^4.8.4` | Keeps the browser connected to the Socket.io server in real time |
+| `vite`, `@vitejs/plugin-react` | `^8.4.3` / `^6.3.1` | Fast dev server and production bundler for React |
+| `oxlint` | `^1.97.0` | Fast linter to catch common JavaScript/React mistakes |
+| `@types/react`, `@types/react-dom` | `^19.3.x` | TypeScript type hints for better editor autocomplete |
 
 ## What this project demonstrates
 
 - WebSocket-based real-time features with Socket.io (rooms, broadcast vs. targeted events, presence tracking)
 - MongoDB/Mongoose for simple, document-shaped data
 - Zero-setup local development using an in-memory MongoDB fallback
-- Debugging a real async teardown bug (and documenting one we couldn't fully resolve, honestly)
+- Debugging a real async teardown bug and a Jest / MongoDB Node driver 7.6+ dynamic-import issue
